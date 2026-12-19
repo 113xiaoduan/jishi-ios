@@ -1,0 +1,83 @@
+name: Jishi
+options:
+  bundleIdPrefix: com.im
+  deploymentTarget:
+    iOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.4"
+    CURRENT_PROJECT_VERSION: "5"
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+
+targets:
+  Jishi:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    dependencies:
+      - target: ScreenBroadcast
+        embed: true
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: 闲创铺
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # 线上地址（必须是 https，否则摄像头/麦克风不可用）；换域名时改这一行
+        AppUrl: https://186.244.255.92.sslip.io/
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # 只用系统 HTTPS，不开任意明文；局域网调试另加 NSAllowsLocalNetworking
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+        # App Store 提交时会被问出口合规，用系统加密就填 false
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: 视频通话需要使用摄像头
+        NSMicrophoneUsageDescription: 语音消息和通话需要使用麦克风
+        NSPhotoLibraryUsageDescription: 发送图片需要访问相册
+        NSPhotoLibraryAddUsageDescription: 保存图片需要写入相册
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.im.app
+        PRODUCT_NAME: Jishi
+        # 团队 ID / 描述文件由 build-ipa.sh 从环境变量注入，不再用空字符串凑数
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
+        PROVISIONING_PROFILE_SPECIFIER: ${PROVISIONING_PROFILE_SPECIFIER}
+
+  ScreenBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ScreenBroadcast
+    info:
+      path: ScreenBroadcast/Info.plist
+      properties:
+        CFBundleDisplayName: 闲创铺屏幕广播
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.im.app.broadcast
+        PRODUCT_NAME: ScreenBroadcast
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
+        PROVISIONING_PROFILE_SPECIFIER: ${PROVISIONING_PROFILE_SPECIFIER}
+
+# 显式声明 scheme：xcodebuild -scheme Jishi 在没装 Xcode GUI 的 CI 上也能直接用
+schemes:
+  Jishi:
+    build:
+      targets:
+        Jishi: all
+    archive:
+      config: Release

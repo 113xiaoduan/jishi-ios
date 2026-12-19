@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 超级签名 / 自用：设备 UDID 要事先注册进描述文件 -->
+	<key>method</key>
+	<string>ad-hoc</string>
+	<key>signingStyle</key>
+	<string>manual</string>
+	<key>teamID</key>
+	<string>YOUR_TEAM_ID</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>com.im.app</key>
+		<string>你的 Ad Hoc 描述文件名称</string>
+	</dict>
+	<key>stripSwiftSymbols</key>
+	<true/>
+</dict>
+</plist>

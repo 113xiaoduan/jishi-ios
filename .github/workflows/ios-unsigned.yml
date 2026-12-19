@@ -1,0 +1,80 @@
+name: iOS unsigned IPA
+
+# 免 Mac 出包：GitHub 公共仓库的标准 macOS runner 不计费（私有仓库走 Free 计划额度，macOS 分钟按 10 倍折算）。
+# 产出未签名 ipa，供 Windows/iPhone 上的免费自签工具（Sideloadly / 爱思助手 / AltStore）用免费 Apple ID 签名。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-unsigned.yml'
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        env:
+          DEVELOPMENT_TEAM: ""
+          PROVISIONING_PROFILE_SPECIFIER: ""
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: | # 含 ReplayKit 屏幕广播扩展 ScreenBroadcast
+          set -euo pipefail
+          xcodebuild \
+            -project Jishi.xcodeproj \
+            -scheme Jishi \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+
+      - name: Ensure app extension embedded
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP=build/dd/Build/Products/Release-iphoneos/Jishi.app
+          EXT=build/dd/Build/Products/Release-iphoneos/ScreenBroadcast.appex
+          if [ ! -d "$APP/PlugIns/ScreenBroadcast.appex" ]; then
+            mkdir -p "$APP/PlugIns"
+            cp -R "$EXT" "$APP/PlugIns/ScreenBroadcast.appex"
+            echo "manually embedded ScreenBroadcast.appex"
+          fi
+          ls -la "$APP/PlugIns"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPrincipalClass' \
+            "$APP/PlugIns/ScreenBroadcast.appex/Info.plist" || true
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP=build/dd/Build/Products/Release-iphoneos/Jishi.app
+          test -d "$APP"
+          test -d "$APP/PlugIns/ScreenBroadcast.appex"
+          rm -rf build/Payload && mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build
+          zip -qry Jishi-unsigned.ipa Payload
+          ls -l Jishi-unsigned.ipa
+          shasum -a 256 Jishi-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jishi-unsigned-ipa
+          path: ios/build/Jishi-unsigned.ipa
+          if-no-files-found: error
