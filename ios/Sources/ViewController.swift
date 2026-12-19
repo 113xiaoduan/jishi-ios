@@ -148,6 +148,7 @@ final class ViewController: UIViewController, WKUIDelegate, WKNavigationDelegate
 
     // MARK: - 文件选择（发图）
 
+    @available(iOS 18.4, *)
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         filePickerCallback = completionHandler
