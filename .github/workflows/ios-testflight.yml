@@ -1,0 +1,107 @@
+name: iOS TestFlight
+
+# 上传到 App Store Connect / TestFlight（给客户发公开链接就能装，不用电脑、不用 UDID）。
+# 需要先在仓库 Secrets 里配好这 4 个：
+#   ASC_KEY_ID   App Store Connect API Key 的 Key ID
+#   ASC_ISSUER_ID  Issuer ID
+#   ASC_KEY_P8   .p8 私钥文件全文（从 -----BEGIN PRIVATE KEY----- 到 -----END PRIVATE KEY-----）
+#   TEAM_ID      Apple Developer 的 Team ID（10 位）
+on:
+  workflow_dispatch:
+
+jobs:
+  testflight:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        run: |
+          set -euo pipefail
+          missing=0
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID; do
+            if [ -z "${!v}" ]; then echo "::error::missing secret: $v"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Write App Store Connect API key
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          wc -l "$RUNNER_TEMP/asc/AuthKey.p8"
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Archive (automatic signing via API key)
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Jishi.xcodeproj \
+            -scheme Jishi \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Jishi.xcarchive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            archive
+
+      - name: Export App Store ipa
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          sed "s/__TEAM_ID__/$TEAM_ID/" ExportOptions-appstore.plist > build/ExportOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath build/Jishi.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          ls -l build/export
+
+      - name: Upload to TestFlight
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          key = open(os.path.join(os.environ['RUNNER_TEMP'], 'asc', 'AuthKey.p8')).read()
+          data = {
+              "key_id": os.environ['ASC_KEY_ID'],
+              "issuer_id": os.environ['ASC_ISSUER_ID'],
+              "key": key,
+              "duration": 1200,
+              "in_house": False,
+          }
+          open('build/asc_key.json', 'w').write(json.dumps(data))
+          print('asc_key.json written')
+          PY
+          mkdir -p ~/.fastlane/bin
+          export PATH="$HOME/.fastlane/bin:$PATH"
+          if ! command -v fastlane >/dev/null 2>&1; then
+            gem install fastlane --no-document
+          fi
+          fastlane pilot upload \
+            --ipa build/export/Jishi.ipa \
+            --api_key_path build/asc_key.json \
+            --skip_waiting_for_build_processing true
